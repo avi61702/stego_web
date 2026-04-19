@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureStego - Advanced Video Steganography</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #1e1e2f 0%, #2a2a40 100%);
+            font-family: 'Inter', sans-serif;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .btn-primary {
+            transition: all 0.2s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -5px rgba(0,0,0,0.2);
+        }
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-5xl">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-bold text-white mb-2">SecureStego</h1>
+            <p class="text-gray-300 text-lg">Hide any file inside a video with military‑grade encryption & self‑destruct</p>
+        </div>
+
+        <div class="flex justify-center gap-4 mb-8">
+            <button id="hideBtn" class="px-8 py-3 rounded-xl font-semibold bg-blue-600 text-white shadow-lg transition-all">🔒 Hide Secret</button>
+            <button id="extractBtn" class="px-8 py-3 rounded-xl font-semibold bg-gray-700 text-gray-200 shadow-lg transition-all">🔓 Extract Secret</button>
+        </div>
+
+        <!-- Hide Form -->
+        <div id="hideForm" class="glass-card rounded-2xl p-8 shadow-2xl">
+            <h2 class="text-2xl font-bold text-white mb-6">Hide a file inside a cover video/image</h2>
+            <form id="hideFormElement" enctype="multipart/form-data" class="space-y-5">
+                <div>
+                    <label class="block text-gray-200 mb-1">Cover Video/Image</label>
+                    <input type="file" name="cover" accept=".mp4,.avi,.mov,.png,.bmp" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                </div>
+                <div>
+                    <label class="block text-gray-200 mb-1">Secret File (any type)</label>
+                    <input type="file" name="secret" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                </div>
+                <div>
+                    <label class="block text-gray-200 mb-1">Password</label>
+                    <input type="password" name="password" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                </div>
+                <div class="flex items-center gap-4">
+                    <label class="flex items-center gap-2 text-gray-200">
+                        <input type="checkbox" name="use_qrng" class="w-5 h-5"> Use Quantum Random Seed (QRNG)
+                    </label>
+                    <select name="compression" class="p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                        <option value="zstd">zstd (recommended)</option>
+                        <option value="none">None</option>
+                    </select>
+                </div>
+                <button type="submit" id="hideSubmitBtn" class="w-full btn-primary bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition">Start Hiding</button>
+            </form>
+            <div id="hideProgress" class="mt-6 hidden">
+                <div class="bg-gray-700 rounded-full h-2.5">
+                    <div class="bg-blue-500 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
+                </div>
+                <p class="text-gray-300 text-sm mt-2 text-center">Processing... This may take several minutes.</p>
+            </div>
+        </div>
+
+        <!-- Extract Form -->
+        <div id="extractForm" class="glass-card rounded-2xl p-8 shadow-2xl hidden">
+            <h2 class="text-2xl font-bold text-white mb-6">Extract secret from stego video/image</h2>
+            <form id="extractFormElement" enctype="multipart/form-data" class="space-y-5">
+                <div>
+                    <label class="block text-gray-200 mb-1">Stego Video/Image (self‑contained)</label>
+                    <input type="file" name="stego" accept=".mp4,.avi,.mov,.png,.bmp" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                </div>
+                <div>
+                    <label class="block text-gray-200 mb-1">Password</label>
+                    <input type="password" name="password" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                </div>
+                <div>
+                    <label class="block text-gray-200 mb-1">Compression used during hiding</label>
+                    <select name="compression" class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
+                        <option value="zstd">zstd</option>
+                        <option value="none">None</option>
+                    </select>
+                </div>
+                <button type="submit" id="extractSubmitBtn" class="w-full btn-primary bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition">Start Extraction</button>
+            </form>
+            <div id="extractProgress" class="mt-6 hidden">
+                <div class="bg-gray-700 rounded-full h-2.5">
+                    <div class="bg-blue-500 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
+                </div>
+                <p class="text-gray-300 text-sm mt-2 text-center">Extracting... This may take a moment.</p>
+            </div>
+            <!-- Metrics panel (attack simulation removed) -->
+            <div id="metricsPanel" class="mt-6 p-4 bg-gray-800/50 rounded-xl hidden">
+                <h3 class="text-lg font-semibold text-white mb-2">📊 Extraction Metrics</h3>
+                <div id="metricsContent" class="text-sm text-gray-300 space-y-1"></div>
+            </div>
+        </div>
+
+        <div id="message" class="mt-6"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+        let currentTaskId = null;
+        let currentTaskType = null;
+        let pollInterval = null;
+
+        function showMessage(msg, isError = false) {
+            const msgDiv = $('#message');
+            msgDiv.html(`<div class="p-4 rounded-xl ${isError ? 'bg-red-900/80 text-red-200 border border-red-700' : 'bg-green-900/80 text-green-200 border border-green-700'} backdrop-blur-sm">${msg}</div>`);
+        }
+
+        function updateMetrics(metrics) {
+            if (!metrics) return;
+            $('#metricsPanel').removeClass('hidden');
+            let html = '';
+            if (metrics.attempt_counter !== undefined) html += `<div>🔢 Attempt counter: ${metrics.attempt_counter}</div>`;
+            if (metrics.integrity_ok !== undefined) html += `<div>✅ Integrity check: ${metrics.integrity_ok ? 'Passed' : 'Failed'}</div>`;
+            if (metrics.tamper_detected !== undefined) html += `<div>⚠️ Tamper detected: ${metrics.tamper_detected ? 'Yes' : 'No'}</div>`;
+            if (metrics.self_destructed !== undefined) html += `<div>💥 Self‑destruct triggered: ${metrics.self_destructed ? 'Yes' : 'No'}</div>`;
+            if (metrics.output_size_bytes !== undefined) html += `<div>📦 Extracted file size: ${(metrics.output_size_bytes / 1024).toFixed(2)} KB</div>`;
+            if (metrics.psnr !== undefined) html += `<div>📈 PSNR: ${metrics.psnr?.toFixed(2) ?? 'N/A'} dB</div>`;
+            if (metrics.ssim !== undefined) html += `<div>📈 SSIM: ${metrics.ssim?.toFixed(4) ?? 'N/A'}</div>`;
+            $('#metricsContent').html(html);
+        }
+
+        function resetTaskState() {
+            if (pollInterval) clearInterval(pollInterval);
+            pollInterval = null;
+            currentTaskId = null;
+            currentTaskType = null;
+            setButtonsEnabled(true);
+        }
+
+        function startPolling(taskId, taskType) {
+            resetTaskState();
+            pollInterval = setInterval(async () => {
+                try {
+                    const resp = await fetch(`${API_BASE}/task/${taskId}?task_type=${taskType}`);
+                    const data = await resp.json();
+                    if (data.status === 'success') {
+                        resetTaskState();
+                        const downloadUrl = `${API_BASE}${data.download_url}`;
+                        showMessage(`✅ Success! <a href="${downloadUrl}" class="underline font-bold">Download your file</a>`);
+                        if (taskType === 'extract' && data.metrics) {
+                            updateMetrics(data.metrics);
+                        } else if (taskType === 'hide' && data.metrics) {
+                            updateMetrics(data.metrics);
+                        }
+                        window.location.href = downloadUrl;
+                    } else if (data.status === 'failed') {
+                        resetTaskState();
+                        showMessage(`❌ Failed: ${data.error}`, true);
+                        if (data.metrics) updateMetrics(data.metrics);
+                        $('#hideProgress, #extractProgress').addClass('hidden');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    resetTaskState();
+                    showMessage('Network error: ' + err.message, true);
+                    $('#hideProgress, #extractProgress').addClass('hidden');
+                }
+            }, 2000);
+        }
+
+        function setButtonsEnabled(enabled) {
+            $('#hideSubmitBtn, #extractSubmitBtn').prop('disabled', !enabled);
+        }
+
+        // Toggle forms
+        $('#hideBtn').click(() => {
+            $('#hideForm').removeClass('hidden');
+            $('#extractForm').addClass('hidden');
+            $('#hideBtn').removeClass('bg-gray-700 text-gray-200').addClass('bg-blue-600 text-white');
+            $('#extractBtn').removeClass('bg-blue-600 text-white').addClass('bg-gray-700 text-gray-200');
+            $('#metricsPanel').addClass('hidden');
+        });
+        $('#extractBtn').click(() => {
+            $('#extractForm').removeClass('hidden');
+            $('#hideForm').addClass('hidden');
+            $('#extractBtn').removeClass('bg-gray-700 text-gray-200').addClass('bg-purple-600 text-white');
+            $('#hideBtn').removeClass('bg-blue-600 text-white').addClass('bg-gray-700 text-gray-200');
+            $('#metricsPanel').addClass('hidden');
+            $('#message').empty();
+        });
+
+        // Hide submission
+        $('#hideFormElement').on('submit', async (e) => {
+            e.preventDefault();
+            setButtonsEnabled(false);
+            $('#hideProgress').removeClass('hidden');
+            try {
+                const formData = new FormData(e.target);
+                const resp = await fetch(`${API_BASE}/hide`, { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (resp.ok && data.task_id) {
+                    currentTaskId = data.task_id;
+                    currentTaskType = data.task_type;
+                    startPolling(currentTaskId, currentTaskType);
+                } else {
+                    showMessage(data.detail || 'Error starting hide task', true);
+                    resetTaskState();
+                    $('#hideProgress').addClass('hidden');
+                }
+            } catch (err) {
+                showMessage('Network error: ' + err.message, true);
+                resetTaskState();
+                $('#hideProgress').addClass('hidden');
+            }
+        });
+
+        // Extract submission
+        $('#extractFormElement').on('submit', async (e) => {
+            e.preventDefault();
+            setButtonsEnabled(false);
+            $('#extractProgress').removeClass('hidden');
+            $('#metricsPanel').addClass('hidden');
+            try {
+                const formData = new FormData(e.target);
+                const resp = await fetch(`${API_BASE}/extract`, { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (resp.ok && data.task_id) {
+                    currentTaskId = data.task_id;
+                    currentTaskType = data.task_type;
+                    startPolling(currentTaskId, currentTaskType);
+                } else {
+                    showMessage(data.detail || 'Error starting extraction', true);
+                    resetTaskState();
+                    $('#extractProgress').addClass('hidden');
+                }
+            } catch (err) {
+                showMessage('Network error: ' + err.message, true);
+                resetTaskState();
+                $('#extractProgress').addClass('hidden');
+            }
+        });
+    </script>
+</body>
+</html>

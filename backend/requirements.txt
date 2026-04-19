@@ -1,0 +1,10 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+celery==5.4.0
+redis==5.2.1
+python-multipart==0.0.20
+aiofiles==24.1.0
+python-dotenv==1.0.1
+opencv-python
+numpy
+scikit-image
