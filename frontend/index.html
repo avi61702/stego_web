@@ -1,252 +1,830 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SecureStego - Advanced Video Steganography</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <style>
-        body {
-            background: linear-gradient(135deg, #1e1e2f 0%, #2a2a40 100%);
-            font-family: 'Inter', sans-serif;
-        }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-        .btn-primary {
-            transition: all 0.2s ease;
-        }
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px -5px rgba(0,0,0,0.2);
-        }
-        .progress-bar {
-            transition: width 0.3s ease;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEGO — Secure Steganography</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── TOKENS ─────────────────────────────────────────────────── */
+    :root {
+      --bg:        #080b0f;
+      --surface:   #0e1318;
+      --border:    #1c2530;
+      --border-hi: #2e4055;
+      --accent:    #00e5ff;
+      --accent2:   #7fff6e;
+      --danger:    #ff4d6d;
+      --warn:      #ffbe0b;
+      --text:      #cdd9e5;
+      --text-dim:  #5a7080;
+      --mono:      'Space Mono', monospace;
+      --sans:      'Syne', sans-serif;
+    }
+
+    /* ── RESET ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── NOISE OVERLAY ───────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── SCANLINES ───────────────────────────────────────────────── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── LAYOUT ──────────────────────────────────────────────────── */
+    .page {
+      position: relative; z-index: 1;
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 48px 24px 96px;
+    }
+
+    /* ── HEADER ──────────────────────────────────────────────────── */
+    header {
+      margin-bottom: 56px;
+      text-align: center;
+    }
+
+    .logo-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .logo-icon {
+      width: 48px; height: 48px;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 0 18px rgba(0,229,255,0.25);
+      animation: pulse-glow 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 18px rgba(0,229,255,0.25); }
+      50%       { box-shadow: 0 0 32px rgba(0,229,255,0.5); }
+    }
+
+    h1 {
+      font-family: var(--sans);
+      font-size: clamp(2.4rem, 6vw, 3.6rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    .badge-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border-hi);
+      color: var(--text-dim);
+    }
+
+    .badge.green  { border-color: rgba(127,255,110,0.4); color: var(--accent2); }
+    .badge.blue   { border-color: rgba(0,229,255,0.4);   color: var(--accent);  }
+    .badge.yellow { border-color: rgba(255,190,11,0.4);  color: var(--warn);    }
+
+    /* ── TAB SWITCHER ────────────────────────────────────────────── */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 28px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 12px;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .tab-btn.active {
+      background: var(--border);
+      color: var(--accent);
+    }
+
+    .tab-btn:hover:not(.active) { color: var(--text); }
+
+    /* ── CARD ────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      display: none;
+    }
+
+    .card.active { display: block; }
+
+    .card-title {
+      font-family: var(--sans);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── FORM ELEMENTS ───────────────────────────────────────────── */
+    .field { margin-bottom: 20px; }
+
+    label {
+      display: block;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .file-drop {
+      position: relative;
+      border: 1px dashed var(--border-hi);
+      border-radius: 10px;
+      background: rgba(255,255,255,0.02);
+      padding: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      overflow: hidden;
+    }
+
+    .file-drop:hover,
+    .file-drop.has-file {
+      border-color: var(--accent);
+      background: rgba(0,229,255,0.04);
+    }
+
+    .file-drop input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+
+    .file-drop-inner {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      pointer-events: none;
+    }
+
+    .file-icon {
+      font-size: 1.6rem;
+      opacity: 0.6;
+    }
+
+    .file-text { flex: 1; }
+    .file-text .primary   { font-size: 0.82rem; color: var(--text); }
+    .file-text .secondary { font-size: 0.7rem;  color: var(--text-dim); margin-top: 2px; }
+
+    .file-name {
+      font-size: 0.78rem;
+      color: var(--accent);
+      font-style: italic;
+      margin-top: 4px;
+      display: none;
+    }
+
+    input[type="password"],
+    select {
+      width: 100%;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="password"]:focus,
+    select:focus { border-color: var(--accent); }
+
+    select option { background: #1a2233; }
+
+    /* ── OPTIONS ROW ─────────────────────────────────────────────── */
+    .options-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 500px) { .options-row { grid-template-columns: 1fr; } }
+
+    .toggle-field {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    .toggle-field:hover { border-color: var(--border-hi); }
+
+    .toggle-field input[type="checkbox"] { display: none; }
+
+    .toggle-pill {
+      width: 36px; height: 20px;
+      background: var(--border);
+      border-radius: 10px;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    .toggle-pill::after {
+      content: '';
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .toggle-field.on .toggle-pill { background: rgba(0,229,255,0.3); }
+    .toggle-field.on .toggle-pill::after { transform: translateX(16px); background: var(--accent); }
+
+    .toggle-label { font-size: 0.72rem; color: var(--text-dim); line-height: 1.4; }
+    .toggle-label strong { color: var(--text); font-weight: 400; display: block; }
+
+    /* ── SUBMIT BUTTON ───────────────────────────────────────────── */
+    .btn-submit {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-submit.blue {
+      background: linear-gradient(135deg, #005fa3, #0096c7);
+      color: #fff;
+    }
+
+    .btn-submit.green {
+      background: linear-gradient(135deg, #1a7a3a, #2ec45a);
+      color: #fff;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+
+    .btn-submit:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    /* ── PROGRESS ────────────────────────────────────────────────── */
+    .progress-wrap {
+      margin-top: 20px;
+      display: none;
+    }
+
+    .progress-wrap.show { display: block; }
+
+    .progress-track {
+      background: var(--border);
+      border-radius: 4px;
+      height: 3px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.4s ease;
+      animation: shimmer 1.5s linear infinite;
+      background-size: 200% 100%;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .progress-fill.indeterminate {
+      width: 40%;
+      animation: slide 1.2s ease-in-out infinite;
+    }
+
+    @keyframes slide {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+
+    .progress-label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+    }
+
+    /* ── STATUS MESSAGE ──────────────────────────────────────────── */
+    #message {
+      margin-top: 20px;
+      font-size: 0.82rem;
+      line-height: 1.6;
+    }
+
+    .msg-box {
+      border-radius: 10px;
+      padding: 14px 18px;
+      border-left: 3px solid;
+      animation: fade-in 0.3s ease;
+    }
+
+    @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
+
+    .msg-box.success {
+      background: rgba(46,196,90,0.08);
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    .msg-box.error {
+      background: rgba(255,77,109,0.08);
+      border-color: var(--danger);
+      color: #ff8fa3;
+    }
+
+    .msg-box a { color: inherit; font-weight: 700; text-decoration: underline; }
+
+    /* ── METRICS PANEL ───────────────────────────────────────────── */
+    .metrics {
+      margin-top: 20px;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      display: none;
+    }
+
+    .metrics.show { display: block; }
+
+    .metrics-title {
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 14px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-chip {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .metric-chip .key {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .metric-chip .val {
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .metric-chip .val.green  { color: var(--accent2); }
+    .metric-chip .val.red    { color: var(--danger);  }
+    .metric-chip .val.yellow { color: var(--warn);    }
+    .metric-chip .val.blue   { color: var(--accent);  }
+
+    /* ── FOOTER ──────────────────────────────────────────────────── */
+    footer {
+      margin-top: 64px;
+      text-align: center;
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      letter-spacing: 0.1em;
+    }
+
+    footer span { color: var(--border-hi); }
+  </style>
 </head>
-<body class="min-h-screen">
-    <div class="container mx-auto px-4 py-8 max-w-5xl">
-        <div class="text-center mb-10">
-            <h1 class="text-5xl font-bold text-white mb-2">SecureStego</h1>
-            <p class="text-gray-300 text-lg">Hide any file inside a video with military‑grade encryption & self‑destruct</p>
-        </div>
+<body>
+<div class="page">
 
-        <div class="flex justify-center gap-4 mb-8">
-            <button id="hideBtn" class="px-8 py-3 rounded-xl font-semibold bg-blue-600 text-white shadow-lg transition-all">🔒 Hide Secret</button>
-            <button id="extractBtn" class="px-8 py-3 rounded-xl font-semibold bg-gray-700 text-gray-200 shadow-lg transition-all">🔓 Extract Secret</button>
-        </div>
-
-        <!-- Hide Form -->
-        <div id="hideForm" class="glass-card rounded-2xl p-8 shadow-2xl">
-            <h2 class="text-2xl font-bold text-white mb-6">Hide a file inside a cover video/image</h2>
-            <form id="hideFormElement" enctype="multipart/form-data" class="space-y-5">
-                <div>
-                    <label class="block text-gray-200 mb-1">Cover Video/Image</label>
-                    <input type="file" name="cover" accept=".mp4,.avi,.mov,.png,.bmp" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                </div>
-                <div>
-                    <label class="block text-gray-200 mb-1">Secret File (any type)</label>
-                    <input type="file" name="secret" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                </div>
-                <div>
-                    <label class="block text-gray-200 mb-1">Password</label>
-                    <input type="password" name="password" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                </div>
-                <div class="flex items-center gap-4">
-                    <label class="flex items-center gap-2 text-gray-200">
-                        <input type="checkbox" name="use_qrng" class="w-5 h-5"> Use Quantum Random Seed (QRNG)
-                    </label>
-                    <select name="compression" class="p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                        <option value="zstd">zstd (recommended)</option>
-                        <option value="none">None</option>
-                    </select>
-                </div>
-                <button type="submit" id="hideSubmitBtn" class="w-full btn-primary bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition">Start Hiding</button>
-            </form>
-            <div id="hideProgress" class="mt-6 hidden">
-                <div class="bg-gray-700 rounded-full h-2.5">
-                    <div class="bg-blue-500 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
-                </div>
-                <p class="text-gray-300 text-sm mt-2 text-center">Processing... This may take several minutes.</p>
-            </div>
-        </div>
-
-        <!-- Extract Form -->
-        <div id="extractForm" class="glass-card rounded-2xl p-8 shadow-2xl hidden">
-            <h2 class="text-2xl font-bold text-white mb-6">Extract secret from stego video/image</h2>
-            <form id="extractFormElement" enctype="multipart/form-data" class="space-y-5">
-                <div>
-                    <label class="block text-gray-200 mb-1">Stego Video/Image (self‑contained)</label>
-                    <input type="file" name="stego" accept=".mp4,.avi,.mov,.png,.bmp" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                </div>
-                <div>
-                    <label class="block text-gray-200 mb-1">Password</label>
-                    <input type="password" name="password" required class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                </div>
-                <div>
-                    <label class="block text-gray-200 mb-1">Compression used during hiding</label>
-                    <select name="compression" class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600">
-                        <option value="zstd">zstd</option>
-                        <option value="none">None</option>
-                    </select>
-                </div>
-                <button type="submit" id="extractSubmitBtn" class="w-full btn-primary bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition">Start Extraction</button>
-            </form>
-            <div id="extractProgress" class="mt-6 hidden">
-                <div class="bg-gray-700 rounded-full h-2.5">
-                    <div class="bg-blue-500 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
-                </div>
-                <p class="text-gray-300 text-sm mt-2 text-center">Extracting... This may take a moment.</p>
-            </div>
-            <!-- Metrics panel (attack simulation removed) -->
-            <div id="metricsPanel" class="mt-6 p-4 bg-gray-800/50 rounded-xl hidden">
-                <h3 class="text-lg font-semibold text-white mb-2">📊 Extraction Metrics</h3>
-                <div id="metricsContent" class="text-sm text-gray-300 space-y-1"></div>
-            </div>
-        </div>
-
-        <div id="message" class="mt-6"></div>
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="logo-line">
+      <div class="logo-icon">🔐</div>
+      <h1>STEG<span>O</span></h1>
     </div>
+    <p class="subtitle">Military-grade steganography · AES-256 · Self-destruct</p>
+    <div class="badge-row">
+      <span class="badge blue">AES-256-CBC</span>
+      <span class="badge green">ZSTD Compression</span>
+      <span class="badge yellow">3-Strike Self-Destruct</span>
+      <span class="badge blue">QRNG Seed</span>
+      <span class="badge green">LSB Embedding</span>
+    </div>
+  </header>
 
-    <script>
-        const API_BASE = 'http://localhost:8000';
-        let currentTaskId = null;
-        let currentTaskType = null;
-        let pollInterval = null;
+  <!-- ── TABS ── -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-hide" onclick="switchTab('hide')">
+      <span>⬇</span> HIDE SECRET
+    </button>
+    <button class="tab-btn" id="tab-extract" onclick="switchTab('extract')">
+      <span>⬆</span> EXTRACT SECRET
+    </button>
+  </div>
 
-        function showMessage(msg, isError = false) {
-            const msgDiv = $('#message');
-            msgDiv.html(`<div class="p-4 rounded-xl ${isError ? 'bg-red-900/80 text-red-200 border border-red-700' : 'bg-green-900/80 text-green-200 border border-green-700'} backdrop-blur-sm">${msg}</div>`);
+  <!-- ── HIDE CARD ── -->
+  <div class="card active" id="card-hide">
+    <div class="card-title">Embed a secret file into a cover</div>
+
+    <form id="form-hide" enctype="multipart/form-data">
+
+      <div class="field">
+        <label>Cover File &mdash; Video or Image</label>
+        <div class="file-drop" id="drop-cover">
+          <input type="file" name="cover" accept=".mp4,.avi,.mov,.png,.bmp" required
+                 onchange="setFileName(this,'drop-cover','fname-cover')" />
+          <div class="file-drop-inner">
+            <span class="file-icon">🎬</span>
+            <div class="file-text">
+              <div class="primary">Drop file or click to browse</div>
+              <div class="secondary">.mp4 · .avi · .mov · .png · .bmp</div>
+              <div class="file-name" id="fname-cover"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Secret File &mdash; Any type</label>
+        <div class="file-drop" id="drop-secret">
+          <input type="file" name="secret" required
+                 onchange="setFileName(this,'drop-secret','fname-secret')" />
+          <div class="file-drop-inner">
+            <span class="file-icon">🗂</span>
+            <div class="file-text">
+              <div class="primary">Drop secret file or click to browse</div>
+              <div class="secondary">PDF, ZIP, TXT, image — anything</div>
+              <div class="file-name" id="fname-secret"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="Enter encryption password" required />
+      </div>
+
+      <div class="options-row">
+        <div class="field" style="margin:0">
+          <label>Compression</label>
+          <select name="compression">
+            <option value="zstd">ZSTD (recommended)</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+        <div class="toggle-field" id="toggle-qrng" onclick="toggleQRNG(this)">
+          <input type="checkbox" name="use_qrng" id="cb-qrng" />
+          <div class="toggle-pill"></div>
+          <div class="toggle-label">
+            <strong>Quantum Seed</strong>
+            Use QRNG for pixel shuffling
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-submit green" id="btn-hide">▶ START HIDING</button>
+    </form>
+
+    <div class="progress-wrap" id="prog-hide">
+      <div class="progress-track"><div class="progress-fill indeterminate" id="pfill-hide"></div></div>
+      <div class="progress-label">Encrypting &amp; embedding payload — this may take a minute…</div>
+    </div>
+    <div id="msg-hide"></div>
+    <div class="metrics" id="metrics-hide"></div>
+  </div>
+
+  <!-- ── EXTRACT CARD ── -->
+  <div class="card" id="card-extract">
+    <div class="card-title">Recover secret from stego file</div>
+
+    <form id="form-extract" enctype="multipart/form-data">
+
+      <div class="field">
+        <label>Stego File &mdash; Video or Image</label>
+        <div class="file-drop" id="drop-stego">
+          <input type="file" name="stego" accept=".mp4,.avi,.mov,.png,.bmp" required
+                 onchange="setFileName(this,'drop-stego','fname-stego')" />
+          <div class="file-drop-inner">
+            <span class="file-icon">🔎</span>
+            <div class="file-text">
+              <div class="primary">Drop stego file or click to browse</div>
+              <div class="secondary">.mp4 · .avi · .mov · .png · .bmp</div>
+              <div class="file-name" id="fname-stego"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="Enter decryption password" required />
+      </div>
+
+      <div class="field">
+        <label>Compression used during hiding</label>
+        <select name="compression">
+          <option value="zstd">ZSTD</option>
+          <option value="none">None</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn-submit blue" id="btn-extract">▶ START EXTRACTION</button>
+    </form>
+
+    <div class="progress-wrap" id="prog-extract">
+      <div class="progress-track"><div class="progress-fill indeterminate" id="pfill-extract"></div></div>
+      <div class="progress-label">Verifying integrity &amp; decrypting — please wait…</div>
+    </div>
+    <div id="msg-extract"></div>
+    <div class="metrics" id="metrics-extract"></div>
+  </div>
+
+  <footer>
+    STEGO &nbsp;<span>·</span>&nbsp; AES-256-CBC &nbsp;<span>·</span>&nbsp; LSB Steganography
+    &nbsp;<span>·</span>&nbsp; PBKDF2 Key Derivation &nbsp;<span>·</span>&nbsp; SHA-256 Integrity
+  </footer>
+</div>
+
+<script>
+  const API = 'http://localhost:8000';
+
+  /* ── TAB SWITCHING ─────────────────────────────────── */
+  function switchTab(tab) {
+    document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('card-' + tab).classList.add('active');
+    document.getElementById('tab-' + tab).classList.add('active');
+  }
+
+  /* ── FILE NAME DISPLAY ─────────────────────────────── */
+  function setFileName(input, dropId, nameId) {
+    const drop = document.getElementById(dropId);
+    const nameEl = document.getElementById(nameId);
+    if (input.files.length > 0) {
+      nameEl.textContent = '✓ ' + input.files[0].name;
+      nameEl.style.display = 'block';
+      drop.classList.add('has-file');
+    }
+  }
+
+  /* ── QRNG TOGGLE ───────────────────────────────────── */
+  function toggleQRNG(el) {
+    el.classList.toggle('on');
+    const cb = el.querySelector('input[type="checkbox"]');
+    cb.checked = el.classList.contains('on');
+  }
+
+  /* ── MESSAGE HELPERS ───────────────────────────────── */
+  function showMsg(id, html, isError) {
+    const el = document.getElementById(id);
+    el.innerHTML = `<div class="msg-box ${isError ? 'error' : 'success'}">${html}</div>`;
+  }
+
+  function clearMsg(id) {
+    document.getElementById(id).innerHTML = '';
+  }
+
+  /* ── METRICS RENDER ────────────────────────────────── */
+  function renderMetrics(panelId, metrics) {
+    if (!metrics) return;
+    const panel = document.getElementById(panelId);
+
+    const chips = [];
+
+    if (metrics.attempt_counter !== undefined) {
+      const cls = metrics.attempt_counter >= 2 ? 'red' : metrics.attempt_counter >= 1 ? 'yellow' : 'green';
+      chips.push({ key: 'Attempt Counter', val: `${metrics.attempt_counter} / 3`, cls });
+    }
+    if (metrics.integrity_ok !== undefined) {
+      chips.push({ key: 'Integrity', val: metrics.integrity_ok ? '✓ PASSED' : '✗ FAILED',
+                   cls: metrics.integrity_ok ? 'green' : 'red' });
+    }
+    if (metrics.tamper_detected !== undefined && metrics.tamper_detected) {
+      chips.push({ key: 'Tamper', val: '⚠ DETECTED', cls: 'red' });
+    }
+    if (metrics.self_destructed !== undefined) {
+      chips.push({ key: 'Self-Destruct', val: metrics.self_destructed ? '💥 TRIGGERED' : '— SAFE',
+                   cls: metrics.self_destructed ? 'red' : 'green' });
+    }
+    if (metrics.output_size_bytes !== undefined) {
+      chips.push({ key: 'File Size', val: `${(metrics.output_size_bytes / 1024).toFixed(1)} KB`, cls: 'blue' });
+    }
+    if (metrics.psnr !== undefined && metrics.psnr !== null) {
+      chips.push({ key: 'PSNR', val: `${metrics.psnr.toFixed(1)} dB`, cls: 'blue' });
+    }
+    if (metrics.ssim !== undefined && metrics.ssim !== null) {
+      chips.push({ key: 'SSIM', val: metrics.ssim.toFixed(4), cls: 'blue' });
+    }
+
+    if (chips.length === 0) return;
+
+    panel.innerHTML = `
+      <div class="metrics-title">// Metrics</div>
+      <div class="metrics-grid">
+        ${chips.map(c => `
+          <div class="metric-chip">
+            <div class="key">${c.key}</div>
+            <div class="val ${c.cls}">${c.val}</div>
+          </div>`).join('')}
+      </div>`;
+    panel.classList.add('show');
+  }
+
+  /* ── POLL TASK ─────────────────────────────────────── */
+  function poll(taskId, taskType, progId, msgId, metricsId, btnId) {
+    const interval = setInterval(async () => {
+      try {
+        const r = await fetch(`${API}/task/${taskId}?task_type=${taskType}`);
+        const d = await r.json();
+
+        if (d.status === 'success') {
+          clearInterval(interval);
+          document.getElementById(progId).classList.remove('show');
+          document.getElementById(btnId).disabled = false;
+
+          const url = `${API}${d.download_url}`;
+          showMsg(msgId, `✓ Done &mdash; <a href="${url}">Download your file</a>`, false);
+          renderMetrics(metricsId, d.metrics);
+          window.location.href = url;
+
+        } else if (d.status === 'failed') {
+          clearInterval(interval);
+          document.getElementById(progId).classList.remove('show');
+          document.getElementById(btnId).disabled = false;
+          showMsg(msgId, `✗ ${d.error || 'Unknown error'}`, true);
+          renderMetrics(metricsId, d.metrics);
         }
+      } catch (e) {
+        clearInterval(interval);
+        document.getElementById(progId).classList.remove('show');
+        document.getElementById(btnId).disabled = false;
+        showMsg(msgId, '✗ Network error: ' + e.message, true);
+      }
+    }, 2000);
+  }
 
-        function updateMetrics(metrics) {
-            if (!metrics) return;
-            $('#metricsPanel').removeClass('hidden');
-            let html = '';
-            if (metrics.attempt_counter !== undefined) html += `<div>🔢 Attempt counter: ${metrics.attempt_counter}</div>`;
-            if (metrics.integrity_ok !== undefined) html += `<div>✅ Integrity check: ${metrics.integrity_ok ? 'Passed' : 'Failed'}</div>`;
-            if (metrics.tamper_detected !== undefined) html += `<div>⚠️ Tamper detected: ${metrics.tamper_detected ? 'Yes' : 'No'}</div>`;
-            if (metrics.self_destructed !== undefined) html += `<div>💥 Self‑destruct triggered: ${metrics.self_destructed ? 'Yes' : 'No'}</div>`;
-            if (metrics.output_size_bytes !== undefined) html += `<div>📦 Extracted file size: ${(metrics.output_size_bytes / 1024).toFixed(2)} KB</div>`;
-            if (metrics.psnr !== undefined) html += `<div>📈 PSNR: ${metrics.psnr?.toFixed(2) ?? 'N/A'} dB</div>`;
-            if (metrics.ssim !== undefined) html += `<div>📈 SSIM: ${metrics.ssim?.toFixed(4) ?? 'N/A'}</div>`;
-            $('#metricsContent').html(html);
-        }
+  /* ── HIDE FORM ─────────────────────────────────────── */
+  document.getElementById('form-hide').addEventListener('submit', async e => {
+    e.preventDefault();
+    clearMsg('msg-hide');
+    document.getElementById('metrics-hide').classList.remove('show');
+    document.getElementById('btn-hide').disabled = true;
+    document.getElementById('prog-hide').classList.add('show');
 
-        function resetTaskState() {
-            if (pollInterval) clearInterval(pollInterval);
-            pollInterval = null;
-            currentTaskId = null;
-            currentTaskType = null;
-            setButtonsEnabled(true);
-        }
+    try {
+      const fd = new FormData(e.target);
+      const r  = await fetch(`${API}/hide`, { method: 'POST', body: fd });
+      const d  = await r.json();
+      if (r.ok && d.task_id) {
+        poll(d.task_id, 'hide', 'prog-hide', 'msg-hide', 'metrics-hide', 'btn-hide');
+      } else {
+        document.getElementById('prog-hide').classList.remove('show');
+        document.getElementById('btn-hide').disabled = false;
+        showMsg('msg-hide', d.detail || 'Failed to start task', true);
+      }
+    } catch (err) {
+      document.getElementById('prog-hide').classList.remove('show');
+      document.getElementById('btn-hide').disabled = false;
+      showMsg('msg-hide', 'Network error: ' + err.message, true);
+    }
+  });
 
-        function startPolling(taskId, taskType) {
-            resetTaskState();
-            pollInterval = setInterval(async () => {
-                try {
-                    const resp = await fetch(`${API_BASE}/task/${taskId}?task_type=${taskType}`);
-                    const data = await resp.json();
-                    if (data.status === 'success') {
-                        resetTaskState();
-                        const downloadUrl = `${API_BASE}${data.download_url}`;
-                        showMessage(`✅ Success! <a href="${downloadUrl}" class="underline font-bold">Download your file</a>`);
-                        if (taskType === 'extract' && data.metrics) {
-                            updateMetrics(data.metrics);
-                        } else if (taskType === 'hide' && data.metrics) {
-                            updateMetrics(data.metrics);
-                        }
-                        window.location.href = downloadUrl;
-                    } else if (data.status === 'failed') {
-                        resetTaskState();
-                        showMessage(`❌ Failed: ${data.error}`, true);
-                        if (data.metrics) updateMetrics(data.metrics);
-                        $('#hideProgress, #extractProgress').addClass('hidden');
-                    }
-                } catch (err) {
-                    console.error(err);
-                    resetTaskState();
-                    showMessage('Network error: ' + err.message, true);
-                    $('#hideProgress, #extractProgress').addClass('hidden');
-                }
-            }, 2000);
-        }
+  /* ── EXTRACT FORM ──────────────────────────────────── */
+  document.getElementById('form-extract').addEventListener('submit', async e => {
+    e.preventDefault();
+    clearMsg('msg-extract');
+    document.getElementById('metrics-extract').classList.remove('show');
+    document.getElementById('btn-extract').disabled = true;
+    document.getElementById('prog-extract').classList.add('show');
 
-        function setButtonsEnabled(enabled) {
-            $('#hideSubmitBtn, #extractSubmitBtn').prop('disabled', !enabled);
-        }
-
-        // Toggle forms
-        $('#hideBtn').click(() => {
-            $('#hideForm').removeClass('hidden');
-            $('#extractForm').addClass('hidden');
-            $('#hideBtn').removeClass('bg-gray-700 text-gray-200').addClass('bg-blue-600 text-white');
-            $('#extractBtn').removeClass('bg-blue-600 text-white').addClass('bg-gray-700 text-gray-200');
-            $('#metricsPanel').addClass('hidden');
-        });
-        $('#extractBtn').click(() => {
-            $('#extractForm').removeClass('hidden');
-            $('#hideForm').addClass('hidden');
-            $('#extractBtn').removeClass('bg-gray-700 text-gray-200').addClass('bg-purple-600 text-white');
-            $('#hideBtn').removeClass('bg-blue-600 text-white').addClass('bg-gray-700 text-gray-200');
-            $('#metricsPanel').addClass('hidden');
-            $('#message').empty();
-        });
-
-        // Hide submission
-        $('#hideFormElement').on('submit', async (e) => {
-            e.preventDefault();
-            setButtonsEnabled(false);
-            $('#hideProgress').removeClass('hidden');
-            try {
-                const formData = new FormData(e.target);
-                const resp = await fetch(`${API_BASE}/hide`, { method: 'POST', body: formData });
-                const data = await resp.json();
-                if (resp.ok && data.task_id) {
-                    currentTaskId = data.task_id;
-                    currentTaskType = data.task_type;
-                    startPolling(currentTaskId, currentTaskType);
-                } else {
-                    showMessage(data.detail || 'Error starting hide task', true);
-                    resetTaskState();
-                    $('#hideProgress').addClass('hidden');
-                }
-            } catch (err) {
-                showMessage('Network error: ' + err.message, true);
-                resetTaskState();
-                $('#hideProgress').addClass('hidden');
-            }
-        });
-
-        // Extract submission
-        $('#extractFormElement').on('submit', async (e) => {
-            e.preventDefault();
-            setButtonsEnabled(false);
-            $('#extractProgress').removeClass('hidden');
-            $('#metricsPanel').addClass('hidden');
-            try {
-                const formData = new FormData(e.target);
-                const resp = await fetch(`${API_BASE}/extract`, { method: 'POST', body: formData });
-                const data = await resp.json();
-                if (resp.ok && data.task_id) {
-                    currentTaskId = data.task_id;
-                    currentTaskType = data.task_type;
-                    startPolling(currentTaskId, currentTaskType);
-                } else {
-                    showMessage(data.detail || 'Error starting extraction', true);
-                    resetTaskState();
-                    $('#extractProgress').addClass('hidden');
-                }
-            } catch (err) {
-                showMessage('Network error: ' + err.message, true);
-                resetTaskState();
-                $('#extractProgress').addClass('hidden');
-            }
-        });
-    </script>
+    try {
+      const fd = new FormData(e.target);
+      const r  = await fetch(`${API}/extract`, { method: 'POST', body: fd });
+      const d  = await r.json();
+      if (r.ok && d.task_id) {
+        poll(d.task_id, 'extract', 'prog-extract', 'msg-extract', 'metrics-extract', 'btn-extract');
+      } else {
+        document.getElementById('prog-extract').classList.remove('show');
+        document.getElementById('btn-extract').disabled = false;
+        showMsg('msg-extract', d.detail || 'Failed to start task', true);
+      }
+    } catch (err) {
+      document.getElementById('prog-extract').classList.remove('show');
+      document.getElementById('btn-extract').disabled = false;
+      showMsg('msg-extract', 'Network error: ' + err.message, true);
+    }
+  });
+</script>
 </body>
 </html>

@@ -20,7 +20,6 @@ def process_hide(self, cover_path, secret_path, output_path, password, compressi
     try:
         success, msg = hide(cover_path, secret_path, output_path, password, compression, use_qrng)
         if success:
-            # Compute PSNR/SSIM between cover and stego
             quality = compute_quality_metrics(cover_path, output_path)
             return {
                 "status": "success",
@@ -37,49 +36,75 @@ def process_hide(self, cover_path, secret_path, output_path, password, compressi
         delete_file(Path(cover_path))
         delete_file(Path(secret_path))
 
+
 @celery_app.task(bind=True)
 def process_extract(self, stego_path, output_path, password, compression):
     try:
         import subprocess
         from .steganography import STEGANOGRAPHY_BIN
+
         args = [str(STEGANOGRAPHY_BIN), "extract", str(stego_path), str(output_path), password]
         if compression == "zstd":
             args.append("zstd")
+
         proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
         success = (proc.returncode == 0)
-        msg = proc.stdout or proc.stderr
 
-        # Parse metrics from stderr
+        stderr = proc.stderr or ""
+        stdout = proc.stdout or ""
+        combined = stderr + stdout
+
+        # ── Parse metrics from output ──────────────────────────────────────────
+        # FIX: match "Wrong attempt N" (new main.cpp wording)
         attempt_counter = 0
-        integrity_ok = False
-        tamper_detected = False
-        self_destructed = False
-
-        if "Max attempts reached. Self‑destructing" in proc.stderr:
-            self_destructed = True
-        if "Metadata tampered" in proc.stderr:
-            tamper_detected = True
-        match = re.search(r"Attempt (\d+)", proc.stderr)
+        match = re.search(r"Wrong attempt (\d+)", stderr, re.IGNORECASE)
         if match:
             attempt_counter = int(match.group(1))
-        if "Extraction successful" in proc.stdout:
-            integrity_ok = True
+
+        # FIX: "Payload already destroyed" is the new wording for already-dead payloads
+        self_destructed = (
+            "SELF-DESTRUCT ACTIVATED" in stderr
+            or "Payload already destroyed" in stderr
+        )
+
+        # FIX: genuine tampering vs wrong-password are now separate paths in main.cpp
+        # "Metadata tampered or corrupted" only fires on actual structural corruption
+        tamper_detected = "Metadata tampered or corrupted" in stderr
+
+        integrity_ok = "Extraction successful" in stdout
 
         if success:
             file_size = Path(output_path).stat().st_size if Path(output_path).exists() else 0
             return {
                 "status": "success",
                 "output_file": str(output_path),
-                "message": msg,
+                "message": stdout,
                 "metrics": {
                     "attempt_counter": attempt_counter,
                     "integrity_ok": integrity_ok,
                     "tamper_detected": tamper_detected,
                     "self_destructed": self_destructed,
-                    "output_size_bytes": file_size
+                    "output_size_bytes": file_size,
                 }
             }
         else:
-            return {"status": "failed", "error": msg, "metrics": {"attempt_counter": attempt_counter}}
+            # Friendly error messages for the UI
+            if self_destructed:
+                error_msg = "Payload destroyed. Maximum wrong-password attempts exceeded."
+            elif tamper_detected:
+                error_msg = "Metadata tampered or corrupted — file may have been modified."
+            else:
+                error_msg = combined.strip() or "Extraction failed (wrong password or corrupted file)."
+
+            return {
+                "status": "failed",
+                "error": error_msg,
+                "metrics": {
+                    "attempt_counter": attempt_counter,
+                    "integrity_ok": False,
+                    "tamper_detected": tamper_detected,
+                    "self_destructed": self_destructed,
+                }
+            }
     finally:
         delete_file(Path(stego_path))
