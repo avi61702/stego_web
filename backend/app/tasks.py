@@ -5,6 +5,7 @@ from .utils import delete_file
 from .metrics import compute_quality_metrics
 from pathlib import Path
 import re
+import subprocess
 
 celery_app = Celery("stego_tasks", broker=settings.CELERY_BROKER_URL, backend=settings.CELERY_RESULT_BACKEND)
 celery_app.conf.update(
@@ -39,8 +40,22 @@ def process_hide(self, cover_path, secret_path, output_path, password, compressi
 
 @celery_app.task(bind=True)
 def process_extract(self, stego_path, output_path, password, compression):
+    """
+    Extract a hidden payload from a stego file.
+
+    IMPORTANT — attempt-counter design:
+    The C++ binary modifies stego_path IN-PLACE when a wrong password is given
+    (it bumps the embedded attempt counter and, on the 3rd strike, randomises
+    all LSBs).  We must therefore:
+
+      1. NOT delete stego_path on failure — the modified file is the "evidence"
+         the user must re-upload on their next attempt.
+      2. Return stego_path as `updated_stego` so the API can serve it for
+         download, forcing the client to hold the updated copy.
+      3. Only delete stego_path on SUCCESS (payload already extracted, no
+         further need for the container file).
+    """
     try:
-        import subprocess
         from .steganography import STEGANOGRAPHY_BIN
 
         args = [str(STEGANOGRAPHY_BIN), "extract", str(stego_path), str(output_path), password]
@@ -52,59 +67,70 @@ def process_extract(self, stego_path, output_path, password, compression):
 
         stderr = proc.stderr or ""
         stdout = proc.stdout or ""
-        combined = stderr + stdout
 
-        # ── Parse metrics from output ──────────────────────────────────────────
-        # FIX: match "Wrong attempt N" (new main.cpp wording)
+        # ── Parse attempt counter ──────────────────────────────────────────────
         attempt_counter = 0
         match = re.search(r"Wrong attempt (\d+)", stderr, re.IGNORECASE)
         if match:
             attempt_counter = int(match.group(1))
 
-        # FIX: "Payload already destroyed" is the new wording for already-dead payloads
         self_destructed = (
             "SELF-DESTRUCT ACTIVATED" in stderr
             or "Payload already destroyed" in stderr
         )
-
-        # FIX: genuine tampering vs wrong-password are now separate paths in main.cpp
-        # "Metadata tampered or corrupted" only fires on actual structural corruption
         tamper_detected = "Metadata tampered or corrupted" in stderr
+        integrity_ok    = "Extraction successful" in stdout
 
-        integrity_ok = "Extraction successful" in stdout
-
+        # ── SUCCESS ────────────────────────────────────────────────────────────
         if success:
             file_size = Path(output_path).stat().st_size if Path(output_path).exists() else 0
+
+            # Safe to delete the stego now — payload is extracted.
+            delete_file(Path(stego_path))
+
             return {
                 "status": "success",
                 "output_file": str(output_path),
                 "message": stdout,
                 "metrics": {
-                    "attempt_counter": attempt_counter,
-                    "integrity_ok": integrity_ok,
-                    "tamper_detected": tamper_detected,
-                    "self_destructed": self_destructed,
+                    "attempt_counter": 0,
+                    "integrity_ok": True,
+                    "tamper_detected": False,
+                    "self_destructed": False,
                     "output_size_bytes": file_size,
                 }
             }
-        else:
-            # Friendly error messages for the UI
-            if self_destructed:
-                error_msg = "Payload destroyed. Maximum wrong-password attempts exceeded."
-            elif tamper_detected:
-                error_msg = "Metadata tampered or corrupted — file may have been modified."
-            else:
-                error_msg = combined.strip() or "Extraction failed (wrong password or corrupted file)."
 
-            return {
-                "status": "failed",
-                "error": error_msg,
-                "metrics": {
-                    "attempt_counter": attempt_counter,
-                    "integrity_ok": False,
-                    "tamper_detected": tamper_detected,
-                    "self_destructed": self_destructed,
-                }
+        # ── FAILURE ────────────────────────────────────────────────────────────
+        # The binary has already written the updated counter (or destroyed LSBs)
+        # back into stego_path.  We return stego_path as `updated_stego` so the
+        # FastAPI layer can expose it as a download.  The client MUST re-upload
+        # this modified file on the next attempt — without it the counter resets.
+        if self_destructed:
+            error_msg = "Payload destroyed. Maximum wrong-password attempts exceeded."
+        elif tamper_detected:
+            error_msg = "Metadata tampered or corrupted — file may have been modified."
+        else:
+            error_msg = (stderr + stdout).strip() or "Wrong password or corrupted file."
+
+        return {
+            "status": "failed",
+            "error": error_msg,
+            # Expose the modified stego so the API can serve it for re-upload
+            "updated_stego": str(stego_path),
+            "metrics": {
+                "attempt_counter": attempt_counter,
+                "integrity_ok": False,
+                "tamper_detected": tamper_detected,
+                "self_destructed": self_destructed,
             }
-    finally:
+        }
+
+    except Exception as e:
+        # Unexpected error — clean up everything
         delete_file(Path(stego_path))
+        delete_file(Path(output_path))
+        raise
+    # NOTE: no `finally` delete here — intentional.
+    # Stego is deleted on success above.
+    # On failure it must survive so the client can download the updated copy.
